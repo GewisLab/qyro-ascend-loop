@@ -1,0 +1,66 @@
+name: Q-Loop Mechanical Gates (AtomGit CI)
+
+# Copy or include this workflow under .atomgit/workflows/qloop-gate.yml in target repos
+# (e.g. GewisLab/q1-task-bench). Runs G1/G2/G3/G6 server-side with trust_level=ci_verified.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  qloop-ci-gates:
+    name: Q-Loop Server-Side Gates (G1/G2/G3/G6)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Checkout qyro-ascend-loop
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://atomgit.com/GewisLab/qyro-ascend-loop.git ../qyro-ascend-loop
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: python -m pip install --upgrade pytest
+
+      - name: Run Q-Loop CI gates for every active run
+        env:
+          PYTHONPATH: ${{ github.workspace }}/../qyro-ascend-loop/src
+          QLOOP_TRUST_LEVEL: ci_verified
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          runs_dir = pathlib.Path(".qloop/runs")
+          if not runs_dir.exists():
+              print("No .qloop/runs found; running repo-level G2 hygiene check only.")
+              rc = subprocess.call([sys.executable, "-m", "qloop", "gate", "--repo", ".", "--gate", "g2"])
+              raise SystemExit(rc)
+          failed = 0
+          for run in sorted(runs_dir.iterdir()):
+              if not (run / "contract.yaml").exists():
+                  continue
+              print(f"=== Verifying Q-Loop run: {run.name} ===")
+              cmd = [
+                  sys.executable, "-m", "qloop", "gate",
+                  "--repo", ".",
+                  "--run-id", run.name,
+                  "--gate", "g1", "--gate", "g2", "--gate", "g3", "--gate", "g6",
+                  "--trust-level", "ci_verified",
+              ]
+              if subprocess.call(cmd) != 0:
+                  failed += 1
+          raise SystemExit(1 if failed else 0)
+          PY

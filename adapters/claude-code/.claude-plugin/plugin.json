@@ -1,0 +1,13 @@
+{
+  "name": "qyro-ascend-loop",
+  "version": "0.1.0",
+  "description": "Federated Git-native, single-model adversarial & deterministic-gate engineering loop for QyroTech GPU-to-Ascend NPU adaptation",
+  "author": {
+    "name": "GewisLab"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://atomgit.com/GewisLab/qyro-ascend-loop",
+  "skills": "../../skills",
+  "agents": "../../agents",
+  "hooks": "./hooks/hooks.json"
+}

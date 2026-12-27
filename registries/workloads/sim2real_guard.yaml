@@ -1,0 +1,16 @@
+id: sim2real_guard
+name: "On-Robot Motion Control & ROS2 SDK Export Contract Guard"
+repos:
+  - mc_framework_q1
+  - mc_framework_q1_c
+  - qyro-q1-sdk
+  - qyro-t1-sdk
+  - sim_mujoco_x86
+  - sim_mujoco_arm
+requires_gpu_oracle: false
+requires_npu: false
+default_tolerances:
+  atol: 1.0e-4
+  rtol: 1.0e-2
+non_reset_steps: []
+npu_strategy: "Do NOT inject training-side Ascend dependencies into SDK; guard ONNX/OM signatures, joint maps, and 50Hz/500Hz loops"

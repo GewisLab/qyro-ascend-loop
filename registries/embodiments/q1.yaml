@@ -1,0 +1,14 @@
+id: q1
+name: "Qyro Q1 (Exploration Edition)"
+dof: 22
+num_links: 26
+obs_dim: 119
+action_dim: 22
+physics_dt_s: 0.002
+decimation: 10
+control_hz: 50
+sdk_repo: qyro-q1-sdk
+urdf_repo: qyro-q1-urdf
+known_drift_watch:
+  - "QyroTech/qyro_rl_mjlab#3: armature 0.002 (training) vs 0.004 (sim2sim)"
+  - "QyroTech/q1-sdk#3: joint limit doc table vs URDF/MJCF mismatch"

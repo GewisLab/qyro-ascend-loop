@@ -1,0 +1,11 @@
+id: t1
+name: "Qyro T1 (Wheel-Legged Humanoid / Quadruped Transformable)"
+form_factors:
+  - wheel_legged_humanoid
+  - quadruped
+sdk_repo: qyro-t1-sdk
+urdf_repo: qyro-t1-urdf
+mode_transition_contract_required: true
+notes:
+  - "Do not reuse Q1 22-DoF / 119-obs hardcoded dimensions for T1."
+  - "Pin exact T1 V3.0 URDF/MJCF SHA and mode-switching safety limits before training."

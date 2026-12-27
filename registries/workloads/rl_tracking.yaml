@@ -1,0 +1,24 @@
+id: rl_tracking
+name: "Physics-coupled RL Motion Tracking / Locomotion"
+repos:
+  - qyro_rl_mjlab
+  - mjlab
+  - SuperMimic
+requires_gpu_oracle: true
+requires_npu: true
+default_tolerances:
+  atol: 1.0e-5
+  rtol: 1.0e-2
+non_reset_steps:
+  - 20
+  - 100
+  - 500
+official_metrics:
+  - success_rate
+  - mpkpe
+  - r_mpkpe
+  - ee_pos_error
+  - ee_ori_error
+  - joint_vel_error
+  - env_steps_per_sec
+  - physics_steps_per_sec

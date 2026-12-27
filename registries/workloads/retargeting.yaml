@@ -1,0 +1,13 @@
+id: retargeting
+name: "Motion Retargeting & URDF/MJCF Asset Pipeline"
+repos:
+  - GMR
+  - qyro-q1-urdf
+  - qyro-t1-urdf
+requires_gpu_oracle: false
+requires_npu: false
+default_tolerances:
+  atol: 1.0e-5
+  rtol: 1.0e-3
+non_reset_steps: []
+npu_strategy: "Tier-1 device parameterization (remove hardcoded cuda:0); asset parameter consistency audit"

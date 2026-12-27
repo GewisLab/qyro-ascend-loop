@@ -1,0 +1,14 @@
+id: vla_flow
+name: "Vision-Language-Action Flow Matching & Online Post-Training"
+repos:
+  - SG2Dex
+  - steerumi
+requires_gpu_oracle: true
+requires_npu: true
+default_tolerances:
+  atol: 1.0e-4
+  rtol: 1.0e-2
+non_reset_steps:
+  - 1
+  - 10
+npu_strategy: "PyTorch path (skip JAX/XLA-NPU); vision encoder + flow denoising head on NPU; edge OOD threshold parity"

@@ -1,0 +1,54 @@
+name: Mirror from AtomGit
+
+on:
+  schedule:
+    - cron: "37 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-from-atomgit-qyro-ascend-loop
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Sync main from AtomGit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitHub mirror
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Fetch AtomGit primary
+        run: |
+          set -euo pipefail
+          git remote remove atomgit 2>/dev/null || true
+          git remote add atomgit https://atomgit.com/GewisLab/qyro-ascend-loop.git
+          git fetch --no-tags atomgit "+refs/heads/main:refs/remotes/atomgit/main"
+          git fetch --no-tags origin "main:refs/remotes/origin/main" || true
+
+      - name: Build English-default mirror tree
+        run: |
+          set -euo pipefail
+          git checkout -B mirror-sync "refs/remotes/atomgit/main"
+          if [ -f README.en.md ]; then
+            if [ -f README.md ]; then cp README.md README.zh.md; fi
+            cp README.en.md README.md
+          fi
+          git add -A
+
+      - name: Push if changed
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet refs/remotes/origin/main && git diff --cached --quiet "refs/remotes/origin/main"; then
+            echo "No changes."
+            exit 0
+          fi
+          git config user.name "GewisLab Mirror Bot"
+          git config user.email "1832259@aliyun.com"
+          git commit --allow-empty -m "mirror: sync from AtomGit" || true
+          git push origin "HEAD:main" --force

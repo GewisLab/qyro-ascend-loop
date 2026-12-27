@@ -1,0 +1,14 @@
+id: world_model
+name: "Action-Conditioned Multiview Robot World Model"
+repos:
+  - PrimeSim
+requires_gpu_oracle: true
+requires_npu: true
+default_tolerances:
+  atol: 1.0e-3
+  rtol: 2.0e-2
+non_reset_steps:
+  - 1
+  - 8
+  - 16
+npu_strategy: "PyTorch/torch_npu + npu_fusion_attention + BF16/FP16 overflow guards + HCCL sequence/tensor parallel"

@@ -1,0 +1,106 @@
+schema_version: "1.0"
+updated: "2026-12-27"
+note: "Official QyroTech org replaced legacy PrimebotTech naming on both AtomGit and GitHub."
+
+gewislab_repos:
+  - id: q1-task-bench
+    atomgit: GewisLab/q1-task-bench
+    github: GewisLab/q1-task-bench
+    role: "primary_adaptation_hub"
+    primary_forge: atomgit
+    github_mirror: true
+  - id: q1-docker
+    atomgit: GewisLab/q1-docker
+    github: GewisLab/q1-docker
+    role: "reproducible_images"
+    primary_forge: atomgit
+    github_mirror: true
+  - id: q1-collaboration
+    atomgit: GewisLab/q1-collaboration
+    github: GewisLab/q1-collaboration
+    role: "roadmap_and_coordination"
+    primary_forge: atomgit
+    github_mirror: true
+  - id: qyro-ascend-loop
+    atomgit: GewisLab/qyro-ascend-loop
+    github: GewisLab/qyro-ascend-loop
+    role: "engineering_loop_kernel_and_skills"
+    primary_forge: atomgit
+    github_mirror: true
+
+official_qyrotech_repos:
+  - id: qyro_rl_mjlab
+    atomgit: QyroTech/primebot_rl_mjlab
+    github: QyroTech/qyro_rl_mjlab
+    workload: rl_tracking
+    readonly_reference: true
+  - id: mjlab
+    atomgit: QyroTech/mjlab
+    github: QyroTech/mjlab
+    workload: rl_tracking
+    readonly_reference: true
+  - id: SuperMimic
+    atomgit: QyroTech/SuperMimic
+    github: QyroTech/SuperMimic
+    workload: rl_tracking
+    readonly_reference: true
+  - id: PrimeSim
+    atomgit: null
+    github: QyroTech/PrimeSim
+    workload: world_model
+    readonly_reference: true
+  - id: SG2Dex
+    atomgit: null
+    github: QyroTech/SG2Dex
+    workload: vla_flow
+    readonly_reference: true
+  - id: steerumi
+    atomgit: null
+    github: QyroTech/steerumi
+    workload: vla_flow
+    readonly_reference: true
+  - id: GMR
+    atomgit: QyroTech/GMR
+    github: QyroTech/GMR
+    workload: retargeting
+    readonly_reference: true
+  - id: qyro-q1-urdf
+    atomgit: QyroTech/q1-urdf
+    github: QyroTech/qyro-q1-urdf
+    workload: retargeting
+    readonly_reference: true
+  - id: qyro-t1-urdf
+    atomgit: QyroTech/t1-urdf
+    github: QyroTech/qyro-t1-urdf
+    workload: retargeting
+    readonly_reference: true
+  - id: mc_framework_q1
+    atomgit: QyroTech/mc_framework_q1
+    github: QyroTech/mc_framework_q1
+    workload: sim2real_guard
+    readonly_reference: true
+  - id: mc_framework_q1_c
+    atomgit: QyroTech/mc_framework_q1_c
+    github: QyroTech/mc_framework_q1_c
+    workload: sim2real_guard
+    readonly_reference: true
+  - id: qyro-q1-sdk
+    atomgit: QyroTech/q1-sdk
+    github: QyroTech/qyro-q1-sdk
+    workload: sim2real_guard
+    readonly_reference: true
+  - id: qyro-t1-sdk
+    atomgit: QyroTech/t1-sdk
+    github: QyroTech/qyro-t1-sdk
+    workload: sim2real_guard
+    readonly_reference: true
+  - id: sim_mujoco_x86
+    atomgit: QyroTech/sim_mujoco_x86
+    github: QyroTech/sim_mujoco_x86
+    workload: sim2real_guard
+    readonly_reference: true
+  - id: sim_mujoco_arm
+    atomgit: QyroTech/sim_mujoco_arm
+    github: QyroTech/sim_mujoco_arm
+    workload: sim2real_guard
+    readonly_reference: true
