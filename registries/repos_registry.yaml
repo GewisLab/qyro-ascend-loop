@@ -9,10 +9,10 @@ gewislab_repos:
     role: "primary_adaptation_hub"
     primary_forge: atomgit
     github_mirror: true
-  - id: q1-docker
-    atomgit: GewisLab/q1-docker
-    github: GewisLab/q1-docker
-    role: "reproducible_images"
+  - id: qyro-env
+    atomgit: GewisLab/qyro-env
+    github: GewisLab/qyro-env
+    role: "no_docker_env_bootstrap_and_doctor"
     primary_forge: atomgit
     github_mirror: true
   - id: q1-collaboration
