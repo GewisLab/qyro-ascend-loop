@@ -46,10 +46,10 @@ qloop relay --repo . --run-id <RUN_ID>
 ### Phase 2：分层编码与防火墙
 1. `qloop transition --to CODING`。
 2. 根据任务类型懒加载对应 Playbook（**一次只读匹配的那份**）：
-   - `skills/playbooks/rl-mjlab-supermimic.md`
-   - `skills/playbooks/triton-ascend-physics.md`
-   - `skills/playbooks/worldmodel-vla.md`
-   - `skills/playbooks/sim2real-sdk-guard.md`
+   - `playbooks/rl-mjlab-supermimic.md`
+   - `playbooks/triton-ascend-physics.md`
+   - `playbooks/worldmodel-vla.md`
+   - `playbooks/sim2real-sdk-guard.md`
 3. 由 `npu-executor` 按 `invasiveness_tier` 实现，禁止越级写入。
 4. `qloop transition --to BUILD_COMPAT_CHECK` 并运行 `qloop gate --gate g2 --gate g3`。失败则 `qloop rollback --failure-class IMPL_OR_BUILD_DEFECT`（或 `CONTRACT_CONFLICT`）。
 
@@ -58,7 +58,7 @@ qloop relay --repo . --run-id <RUN_ID>
    - 若返回 `DEFERRED_NEED_GPU`：`qloop transition --to WAITING_GPU_ORACLE`，运行 `qloop relay`，推送 AtomGit PR，交由 Mac Mini Antigravity + AutoDL MCP 或 GPU 协作者接力。
    - 若返回 `DEFERRED_NEED_NPU`：`qloop transition --to WAITING_NPU_VERIFY`，运行 `qloop relay`，推送 AtomGit PR，交由云端 910B Claude Code 接力。
 2. 硬件验证通过后 `qloop transition --to REDTEAM_ADVERSARIAL`。
-3. 读取 `skills/playbooks/redteam-attack-playbook.md`，**独立启动 `redteam-challenger` Subagent**（只传 `contract.yaml` + `git diff` + `receipts/`，**禁传 executor 解释**）。
+3. 读取 `playbooks/redteam-attack-playbook.md`，**独立启动 `redteam-challenger` Subagent**（只传 `contract.yaml` + `git diff` + `receipts/`，**禁传 executor 解释**）。
 4. 若红队产出复现失败的反例，执行：
    `qloop rollback --failure-class REDTEAM_REPRODUCED --evidence <counterexample_path> --reason "<摘要>"`
 
@@ -69,7 +69,7 @@ qloop relay --repo . --run-id <RUN_ID>
 4. 裁决：`DELIVERED_FULL` / `DELIVERED_DOWNSTREAM` / `BLOCKED`。
 
 ### Phase 5：发布与上游 PR（严格遵守双平台协议）
-1. 读取 `skills/playbooks/upstream-pr-protocol.md`。
+1. 读取 `playbooks/upstream-pr-protocol.md`。
 2. 仅 Maintainer 控制面执行：合入 AtomGit `main` → 触发 GitHub Actions `mirror.yml` → 若含 Tier-1 中立包，经临时 fork 逐字节 SHA256 对齐草拟官方 `QyroTech/*` PR，**必须人工确认后发出**。
 
 ## 三、类型化回退表

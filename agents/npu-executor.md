@@ -7,7 +7,7 @@ description: "Implements Tier-0/1/2/3 changes strictly inside contract allowed_g
 
 ## Inputs
 - Frozen `contract.yaml` (must be in `CONTRACT_FROZEN` / `CODING`)
-- Matching single playbook from `skills/playbooks/`
+- Matching single playbook from `skills/qloop/playbooks/`
 - Any rollback counterexample file (when fixing a defect)
 
 ## Strict Rules

@@ -1,14 +1,16 @@
-"""G4: Oracle parity gate (honest hardware deferral, LFS pointer check, SHA256, backend separation)."""
+"""G4: Oracle parity gate (honest hardware deferral, LFS pointer check, SHA256, parity_commands, backend separation)."""
 
 from __future__ import annotations
 
 import json
 import pathlib
+import shlex
+import subprocess
 from typing import Any
 
 from ..capabilities import NodeProfile
 from .. import yaml_lite
-from ..receipt import Receipt, file_sha256, make_receipt
+from ..receipt import Receipt, file_sha256, make_receipt, now_utc8_iso
 from .common import is_lfs_pointer_file
 
 
@@ -51,10 +53,43 @@ def _check_operator_catalog(repo_root: pathlib.Path) -> tuple[bool, list[str]]:
     except Exception as exc:
         return False, [f"Failed parsing PHYSICS_OPERATOR_CATALOG.yaml: {exc}"]
     for op in data.get("operators", []) or []:
-        fb = (op.get("fallback") or {})
+        fb = op.get("fallback") or {}
         if fb.get("silent_fallback") is True:
             errs.append(f"Operator {op.get('id')} permits silent_fallback=true (forbidden)")
     return len(errs) == 0, errs
+
+
+def _run_parity_commands(
+    repo_root: pathlib.Path,
+    cmds: list[str],
+) -> tuple[bool, list[dict[str, Any]], list[str]]:
+    results: list[dict[str, Any]] = []
+    errs: list[str] = []
+    for cmd in cmds:
+        try:
+            proc = subprocess.run(
+                shlex.split(cmd),
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+            ok = proc.returncode == 0
+            results.append(
+                {
+                    "command": cmd,
+                    "returncode": proc.returncode,
+                    "ok": ok,
+                    "tail": (proc.stdout + "\n" + proc.stderr).strip()[-600:],
+                }
+            )
+            if not ok:
+                errs.append(f"Parity command failed (rc={proc.returncode}): {cmd}")
+        except (OSError, subprocess.SubprocessError) as exc:
+            results.append({"command": cmd, "ok": False, "error": str(exc)})
+            errs.append(f"Failed executing parity command: {cmd} ({exc})")
+    return len(errs) == 0, results, errs
 
 
 def run(
@@ -72,6 +107,7 @@ def run(
     hw = (contract or {}).get("hardware_requirements") or {}
     need_gpu = bool(hw.get("requires_gpu_oracle", False))
     need_npu = bool(hw.get("requires_npu", False))
+    parity_cmds: list[str] = list((contract or {}).get("parity_commands") or [])
 
     # 1. Operator catalog silent_fallback audit
     cat_ok, cat_errs = _check_operator_catalog(repo_root)
@@ -98,7 +134,6 @@ def run(
             pr = json.loads(parity_report.read_text(encoding="utf-8"))
             if pr.get("overall_pass") is False:
                 errors.append("parity_report.json reports overall_pass=false")
-            # Reject conflating warp_cpu vs native_mujoco as NPU error
             if pr.get("candidate_backend") == "native_mujoco" and pr.get("reference_backend") in ("warp_cuda", "warp_cpu"):
                 errors.append("Invalid attribution: comparing native_mujoco directly against Warp backend as NPU error")
             checks.append({"name": "parity_report_check", "ok": not errors, "backend": pr.get("candidate_backend")})
@@ -133,7 +168,38 @@ def run(
             artifacts=artifacts_out,
         )
 
-    # 5. Honest hardware deferral (never fake PASS without GPU oracle / NPU execution)
+    # 5. Execute contract parity_commands when hardware requirements are satisfied locally
+    hw_ready_for_cmds = (not need_gpu or has_gpu_manifest or node.can_run_gpu_oracle()) and (
+        not need_npu or node.can_run_npu()
+    )
+    npu_evidence_path = (run_dir / "npu_parity_evidence.json") if run_dir else None
+    if parity_cmds and hw_ready_for_cmds:
+        p_ok, p_runs, p_errs = _run_parity_commands(repo_root, parity_cmds)
+        checks.append({"name": "parity_commands", "ok": p_ok, "runs": p_runs})
+        if not p_ok:
+            errors.extend(p_errs)
+            return make_receipt(
+                gate_id="g4",
+                status="FAIL",
+                trust_level=trust_level,
+                repo_root=repo_root,
+                node=node,
+                checks=checks,
+                errors=errors,
+                warnings=warnings,
+                artifacts=artifacts_out,
+            )
+        if need_npu and node.can_run_npu() and npu_evidence_path is not None:
+            evidence = {
+                "status": "PASS",
+                "soc": node.npu_soc,
+                "family": node.npu_family,
+                "timestamp_utc8": now_utc8_iso(),
+                "commands": p_runs,
+            }
+            npu_evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    # 6. Honest hardware deferral (never fake PASS without GPU oracle / NPU execution)
     if need_gpu and not has_gpu_manifest and not node.can_run_gpu_oracle():
         warnings.append("GPU golden oracle manifest missing and no GPU/AutoDL MCP on this node; deferring to GPU oracle relay.")
         return make_receipt(
@@ -148,7 +214,7 @@ def run(
             artifacts=artifacts_out,
         )
 
-    has_npu_report = bool(run_dir and (run_dir / "npu_parity_evidence.json").exists())
+    has_npu_report = bool(npu_evidence_path and npu_evidence_path.exists())
     if need_npu and not node.can_run_npu() and not has_npu_report:
         warnings.append("No Ascend NPU on this node and no npu_parity_evidence.json present; deferring to Cloud NPU relay.")
         return make_receipt(
@@ -163,7 +229,7 @@ def run(
             artifacts=artifacts_out,
         )
 
-    if (need_gpu and not has_gpu_manifest) and node.can_run_gpu_oracle():
+    if need_gpu and not has_gpu_manifest and node.can_run_gpu_oracle():
         warnings.append("GPU oracle available on this node but artifact_manifest.json not generated yet.")
         return make_receipt(
             gate_id="g4",
@@ -178,7 +244,7 @@ def run(
         )
 
     if need_npu and node.can_run_npu() and not has_npu_report:
-        warnings.append("NPU detected on this node; run accuracy_suite / replay script and save npu_parity_evidence.json.")
+        warnings.append("NPU detected on this node; add parity_commands or save npu_parity_evidence.json.")
         return make_receipt(
             gate_id="g4",
             status="DEFERRED_NEED_NPU",

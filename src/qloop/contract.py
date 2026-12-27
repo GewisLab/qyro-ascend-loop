@@ -160,6 +160,7 @@ def build_default_contract(
             "SC-03": ["pytest:no_silent_fallback"],
         },
         "cpu_test_commands": [],
+        "parity_commands": [],
         "artifact_policy": {
             "git_lfs_threshold_mb": 2,
             "require_lfs_for_large_binaries": True,

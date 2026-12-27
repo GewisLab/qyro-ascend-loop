@@ -11,7 +11,7 @@ from typing import Any
 from .capabilities import probe_node
 from .contract import build_default_contract, load_contract, make_run_id, save_contract
 from .gates import run_gate, run_gates
-from .receipt import load_receipt, save_receipt, verify_receipt
+from .receipt import file_sha256, load_receipt, save_receipt, verify_receipt
 from .state_machine import (
     compute_relay_action,
     init_state,
@@ -197,6 +197,125 @@ def _cmd_verify_receipts(args: argparse.Namespace) -> int:
     return 0 if ok_all else 1
 
 
+def _cmd_bundle_pr(args: argparse.Namespace) -> int:
+    repo = pathlib.Path(args.repo).resolve()
+    run_id = args.run_id or _latest_run_id(repo)
+    if not run_id:
+        print("Error: no active run found", file=sys.stderr)
+        return 1
+    rdir = _run_dir(repo, run_id)
+    contract = load_contract(rdir)
+    state = load_state(rdir)
+
+    # 1. Hash Tier-1 / upstream files if directory given or auto-detected
+    hashed_files: list[dict[str, str]] = []
+    scan_dirs: list[pathlib.Path] = []
+    if args.upstream_dir:
+        scan_dirs.append(repo / args.upstream_dir)
+    elif (contract.get("upstream_pr") or {}).get("enabled", False):
+        for pat in contract.get("tier1_paths") or ["upstream/**"]:
+            base = pat.rstrip("/*")
+            cand = repo / base
+            if cand.exists():
+                scan_dirs.append(cand)
+
+    skip_parts = {"__pycache__", ".pytest_cache", ".git"}
+    for sd in scan_dirs:
+        if sd.is_file():
+            rel = str(sd.resolve().relative_to(repo)).replace("\\", "/")
+            hashed_files.append({"path": rel, "sha256": file_sha256(sd)})
+        elif sd.is_dir():
+            for fp in sorted(sd.rglob("*")):
+                if fp.is_dir() or any(part in skip_parts for part in fp.parts):
+                    continue
+                if fp.suffix in {".pyc", ".pyo"}:
+                    continue
+                rel = str(fp.resolve().relative_to(repo)).replace("\\", "/")
+                hashed_files.append({"path": rel, "sha256": file_sha256(fp)})
+
+    hashed_files.sort(key=lambda x: x["path"])
+    manifest_path = rdir / "upstream_sha256_manifest.json"
+    if hashed_files or args.upstream_dir:
+        manifest_path.write_text(
+            json.dumps({"run_id": run_id, "files": hashed_files}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    # 2. Build PR draft markdown with mandatory Scope and Non-Claims
+    rec_rows = []
+    rec_dir = rdir / "receipts"
+    for gid in ("g1", "g2", "g3", "g4", "g5", "g6"):
+        rp = rec_dir / f"{gid}.json"
+        if rp.exists():
+            d = load_receipt(rp)
+            ok, _ = verify_receipt(d)
+            rec_rows.append(f"| `{gid}` | `{d.get('status')}` | `{d.get('trust_level')}` | `{'valid' if ok else 'INVALID'}` |")
+        else:
+            rec_rows.append(f"| `{gid}` | `MISSING` | `-` | `-` |")
+
+    draft_rel = (contract.get("upstream_pr") or {}).get("draft_path")
+    draft_path = (repo / draft_rel) if draft_rel else (rdir / "pr_draft.md")
+    draft_path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        f"# {contract.get('title', run_id)}",
+        "",
+        "## What",
+        "",
+        f"- **Run ID**: `{run_id}`",
+        f"- **Target Repo**: `{contract.get('target_repo', '')}` (upstream SHA: `{contract.get('upstream_sha', 'TBD')}`)",
+        f"- **Embodiment / Workload**: `{contract.get('embodiment')}` / `{contract.get('workload')}`",
+        f"- **Invasiveness Tier**: `Tier-{contract.get('invasiveness_tier')}`",
+        f"- **State**: `{state.get('state')}`",
+        "",
+        "## Scope and Non-Claims",
+        "",
+        "### Included",
+        "",
+    ]
+    for sc in contract.get("scenarios", []):
+        if isinstance(sc, dict):
+            lines.append(f"- `{sc.get('id')}`: {sc.get('description', '')}")
+    lines.extend(["", "### Not Included / Not Claimed", ""])
+    for nc in contract.get("non_claims", []):
+        lines.append(f"- {nc}")
+    lines.extend(
+        [
+            "",
+            "## Gate Receipts",
+            "",
+            "| Gate | Status | Trust Level | Signature |",
+            "|---|---|---|---|",
+            *rec_rows,
+            "",
+            "## Verification",
+            "",
+        ]
+    )
+    for cmd in list(contract.get("cpu_test_commands") or []) + list(contract.get("parity_commands") or []):
+        lines.append(f"- `{cmd}`")
+    if hashed_files:
+        lines.extend(["", "### Tier-1 SHA256 Manifest", ""])
+        for item in hashed_files:
+            lines.append(f"- `{item['path']}`: `{item['sha256']}`")
+    issue_ref = (contract.get("upstream_pr") or {}).get("issue_ref")
+    if issue_ref:
+        lines.extend(["", f"Related issue: {issue_ref}"])
+
+    draft_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(
+        json.dumps(
+            {
+                "manifest_path": str(manifest_path) if (hashed_files or args.upstream_dir) else None,
+                "pr_draft_path": str(draft_path),
+                "files_hashed": len(hashed_files),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="qloop", description="Qyro-Ascend Loop (Q-Loop) CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -256,6 +375,12 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--repo", default=".")
     sv.add_argument("--run-id", default=None)
     sv.set_defaults(func=_cmd_verify_receipts)
+
+    sb = sub.add_parser("bundle-pr", help="Generate upstream_sha256_manifest.json and pr_draft.md with Non-Claims")
+    sb.add_argument("--repo", default=".")
+    sb.add_argument("--run-id", default=None)
+    sb.add_argument("--upstream-dir", default=None, help="Relative path to hash (e.g. upstream/primebot_rl_mjlab)")
+    sb.set_defaults(func=_cmd_bundle_pr)
 
     return p
 

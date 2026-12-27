@@ -101,9 +101,9 @@ qyro-ascend-loop/
 │   ├── cli.py                 # qloop CLI
 │   └── gates/                 # G1 ~ G6 六道机械门禁（本地与 AtomGit CI 共用）
 ├── registries/                # QyroTech 双平台仓库映射 + Q1/T1 本体 + 5 类负载契约
-├── skills/
-│   ├── qloop/SKILL.md         # 标准 agentskills.io 总控 Skill
-│   └── playbooks/             # 6 份懒加载领域手册（含单模型红队攻击清单 A1~A6）
+├── skills/qloop/
+│   ├── SKILL.md               # 标准 agentskills.io 总控 Skill
+│   └── playbooks/             # 6 份随包懒加载领域手册（含单模型红队攻击清单 A1~A6）
 ├── agents/                    # 6 个单模型硬隔离角色 Prompt
 ├── adapters/
 │   ├── claude-code/           # Plugin + 4 个跨平台 Python Hooks + 安装器
