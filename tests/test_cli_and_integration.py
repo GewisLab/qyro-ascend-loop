@@ -28,8 +28,8 @@ def test_cli_end_to_end_and_real_q1_task_bench_dry_run(tmp_path: pathlib.Path, c
     relay_out = json.loads(capsys.readouterr().out)
     assert pathlib.Path(relay_out["ticket_path"]).exists()
 
-    # 3. Live non-mutating G2/G4 dry-run against real q1-task-bench (if present locally)
-    q1 = pathlib.Path("/Users/imakemacmini/q1-task-bench")
+    # 3. Live non-mutating G2/G4 dry-run against real qyro-ascend (if present locally)
+    q1 = pathlib.Path("/Users/imakemacmini/qyro-ascend")
     if q1.exists():
         rc = cli.main(["gate", "--repo", str(q1), "--gate", "g2", "--gate", "g4"])
         assert rc == 0

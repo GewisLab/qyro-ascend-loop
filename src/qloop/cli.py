@@ -12,6 +12,7 @@ from .capabilities import probe_node
 from .contract import build_default_contract, load_contract, make_run_id, save_contract
 from .gates import run_gate, run_gates
 from .receipt import file_sha256, load_receipt, save_receipt, verify_receipt
+from .reporting import generate_stage_report, generate_sync_notice
 from .state_machine import (
     compute_relay_action,
     init_state,
@@ -58,6 +59,10 @@ def _cmd_init(args: argparse.Namespace) -> int:
         tier=args.tier,
         upstream_sha=args.upstream_sha,
     )
+    if args.parent_run:
+        contract.setdefault("stage_meta", {})["parent_run_id"] = args.parent_run
+    if args.stage_id:
+        contract.setdefault("stage_meta", {})["stage_id"] = args.stage_id
     save_contract(rdir, contract)
     state = init_state(run_id, repo, args.title)
     save_state(rdir, state)
@@ -316,6 +321,36 @@ def _cmd_bundle_pr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_stage_report(args: argparse.Namespace) -> int:
+    repo = pathlib.Path(args.repo).resolve()
+    run_id = args.run_id or _latest_run_id(repo)
+    if not run_id:
+        print("Error: no active run found", file=sys.stderr)
+        return 1
+    rdir = _run_dir(repo, run_id)
+    _, meta = generate_stage_report(
+        repo,
+        rdir,
+        next_title=args.next_title,
+        next_embodiment=args.next_embodiment,
+        next_workload=args.next_workload,
+        next_tier=args.next_tier,
+        next_goal=args.next_goal,
+    )
+    print(json.dumps(meta, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_sync_notice(args: argparse.Namespace) -> int:
+    out_path = pathlib.Path(args.output).resolve() if args.output else None
+    text = generate_sync_notice(out_path, note=args.note or "")
+    if not out_path:
+        print(text)
+    else:
+        print(json.dumps({"output": str(out_path), "bytes": len(text.encode("utf-8"))}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="qloop", description="Qyro-Ascend Loop (Q-Loop) CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -332,6 +367,8 @@ def build_parser() -> argparse.ArgumentParser:
     si.add_argument("--tier", type=int, choices=[0, 1, 2, 3], default=2)
     si.add_argument("--title", required=True)
     si.add_argument("--upstream-sha", default="TBD")
+    si.add_argument("--parent-run", default=None, help="Parent run ID when chaining staged loops")
+    si.add_argument("--stage-id", default=None, help="Optional stage identifier (e.g. S1, S2)")
     si.add_argument("--force", action="store_true")
     si.set_defaults(func=_cmd_init)
 
@@ -381,6 +418,21 @@ def build_parser() -> argparse.ArgumentParser:
     sb.add_argument("--run-id", default=None)
     sb.add_argument("--upstream-dir", default=None, help="Relative path to hash (e.g. upstream/primebot_rl_mjlab)")
     sb.set_defaults(func=_cmd_bundle_pr)
+
+    ssr = sub.add_parser("stage-report", help="Generate staged handoff report (done / gaps / next loop proposal)")
+    ssr.add_argument("--repo", default=".")
+    ssr.add_argument("--run-id", default=None)
+    ssr.add_argument("--next-title", default=None)
+    ssr.add_argument("--next-embodiment", default=None)
+    ssr.add_argument("--next-workload", default=None)
+    ssr.add_argument("--next-tier", type=int, choices=[0, 1, 2, 3], default=None)
+    ssr.add_argument("--next-goal", default=None)
+    ssr.set_defaults(func=_cmd_stage_report)
+
+    ssn = sub.add_parser("sync-notice", help="Generate copy-pasteable Cloud 910B NPU sync notice")
+    ssn.add_argument("--output", default=None)
+    ssn.add_argument("--note", default="")
+    ssn.set_defaults(func=_cmd_sync_notice)
 
     return p
 

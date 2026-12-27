@@ -60,7 +60,7 @@ def test_version_remains_0_1_0() -> None:
 def test_playbooks_bundled_inside_skill_dir_and_no_broken_refs() -> None:
     pb_dir = ROOT / "skills" / "qloop" / "playbooks"
     assert pb_dir.is_dir()
-    assert len(list(pb_dir.glob("*.md"))) == 6
+    assert len(list(pb_dir.glob("*.md"))) == 7
     assert not (ROOT / "skills" / "playbooks").exists()
     for md in [ROOT / "skills" / "qloop" / "SKILL.md", *(ROOT / "agents").glob("*.md")]:
         txt = md.read_text(encoding="utf-8")

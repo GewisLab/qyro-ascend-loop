@@ -3,22 +3,25 @@ updated: "2026-12-27"
 note: "Official QyroTech org replaced legacy PrimebotTech naming on both AtomGit and GitHub."
 
 gewislab_repos:
-  - id: q1-task-bench
-    atomgit: GewisLab/q1-task-bench
-    github: GewisLab/q1-task-bench
-    role: "primary_adaptation_hub"
+  - id: qyro-ascend
+    atomgit: GewisLab/qyro-ascend
+    github: GewisLab/qyro-ascend
+    role: "primary_adaptation_hub_multi_embodiment"
+    former_name: "q1-task-bench"
     primary_forge: atomgit
     github_mirror: true
   - id: qyro-env
     atomgit: GewisLab/qyro-env
     github: GewisLab/qyro-env
     role: "no_docker_env_bootstrap_and_doctor"
+    former_name: "q1-docker"
     primary_forge: atomgit
     github_mirror: true
-  - id: q1-collaboration
-    atomgit: GewisLab/q1-collaboration
-    github: GewisLab/q1-collaboration
+  - id: qyro-collaboration
+    atomgit: GewisLab/qyro-collaboration
+    github: GewisLab/qyro-collaboration
     role: "roadmap_and_coordination"
+    former_name: "q1-collaboration"
     primary_forge: atomgit
     github_mirror: true
   - id: qyro-ascend-loop

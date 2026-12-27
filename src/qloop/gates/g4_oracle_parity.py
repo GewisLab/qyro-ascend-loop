@@ -1,4 +1,4 @@
-"""G4: Oracle parity gate (honest hardware deferral, LFS pointer check, SHA256, parity_commands, backend separation)."""
+"""G4: Oracle parity gate (GoldenPack cache hit, 6D anti-overfitting, LFS pointer check, parity_commands, backend separation)."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ from ..receipt import Receipt, file_sha256, make_receipt, now_utc8_iso
 from .common import is_lfs_pointer_file
 
 
-def _verify_manifest(repo_root: pathlib.Path, manifest_path: pathlib.Path) -> tuple[bool, list[str], list[dict[str, Any]]]:
+def _verify_manifest(repo_root: pathlib.Path, manifest_path: pathlib.Path) -> tuple[bool, list[str], list[dict[str, Any]], dict[str, Any]]:
     errs: list[str] = []
     entries_out: list[dict[str, Any]] = []
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        return False, [f"Invalid artifact manifest {manifest_path}: {exc}"], []
+        return False, [f"Invalid artifact manifest {manifest_path}: {exc}"], [], {}
 
     for item in manifest.get("artifacts", []):
         rel = item.get("path", "")
@@ -40,7 +40,45 @@ def _verify_manifest(repo_root: pathlib.Path, manifest_path: pathlib.Path) -> tu
             entries_out.append({"path": rel, "ok": False, "reason": "sha256_mismatch"})
         else:
             entries_out.append({"path": rel, "ok": True, "sha256": actual})
-    return len(errs) == 0, errs, entries_out
+    return len(errs) == 0, errs, entries_out, manifest
+
+
+def _check_multi_dim_policy(
+    manifest: dict[str, Any],
+    contract: dict[str, Any] | None,
+) -> tuple[list[str], list[str], dict[str, Any]]:
+    errs: list[str] = []
+    warns: list[str] = []
+    go = (contract or {}).get("golden_oracle") or {}
+    forbid_full = bool(go.get("forbid_full_gpu_training", True))
+    strict_md = bool(go.get("strict_multi_dim", False))
+    req_dims = list(go.get("required_dimensions") or [])
+    min_motions = int(go.get("min_cross_motion_count", 3))
+
+    if forbid_full and manifest.get("generated_via") == "full_rl_training":
+        errs.append(
+            "Golden oracle manifest was generated via full_rl_training (forbidden by contract.golden_oracle.forbid_full_gpu_training; use minimal deterministic capture)."
+        )
+
+    dims = list(manifest.get("dimensions") or [])
+    motions = list(manifest.get("motions") or [])
+    missing_dims = [d for d in req_dims if d not in dims] if dims or strict_md else []
+    motion_short = (len(motions) < min_motions) if (motions or strict_md) else False
+
+    if missing_dims:
+        msg = f"Golden oracle missing required dimensions (anti-overfitting): {missing_dims}"
+        (errs if strict_md else warns).append(msg)
+    if motion_short:
+        msg = f"Golden oracle has {len(motions)} motion(s), below min_cross_motion_count={min_motions} (single-motion overfitting risk)"
+        (errs if strict_md else warns).append(msg)
+
+    info = {
+        "dimensions_present": dims,
+        "missing_dimensions": missing_dims,
+        "motions_count": len(motions),
+        "strict_multi_dim": strict_md,
+    }
+    return errs, warns, info
 
 
 def _check_operator_catalog(repo_root: pathlib.Path) -> tuple[bool, list[str]]:
@@ -92,6 +130,23 @@ def _run_parity_commands(
     return len(errs) == 0, results, errs
 
 
+def _resolve_manifest_path(repo_root: pathlib.Path, run_dir: pathlib.Path | None, contract: dict[str, Any] | None) -> tuple[pathlib.Path | None, str]:
+    manifest_rel = ((contract or {}).get("artifact_policy") or {}).get("manifest_path")
+    primary = (repo_root / manifest_rel) if manifest_rel else (run_dir / "artifact_manifest.json" if run_dir else None)
+    if primary and primary.exists():
+        return primary, "run_manifest"
+    # Check frozen GoldenPack cache (avoids redundant GPU oracle runs!)
+    go = (contract or {}).get("golden_oracle") or {}
+    emb = (contract or {}).get("embodiment")
+    sha = (contract or {}).get("upstream_sha")
+    pack_dir = go.get("pack_dir") or (f"golden_packs/{emb}/{sha}" if emb and sha and sha != "TBD" else None)
+    if pack_dir:
+        cached = repo_root / pack_dir / "manifest.json"
+        if cached.exists():
+            return cached, "golden_pack_cache"
+    return None, "none"
+
+
 def run(
     repo_root: pathlib.Path,
     run_dir: pathlib.Path | None,
@@ -114,18 +169,30 @@ def run(
     checks.append({"name": "operator_catalog_no_silent_fallback", "ok": cat_ok, "errors": cat_errs})
     errors.extend(cat_errs)
 
-    # 2. Verify artifact manifest & LFS pointers if present
-    manifest_rel = ((contract or {}).get("artifact_policy") or {}).get("manifest_path")
-    manifest_path = (repo_root / manifest_rel) if manifest_rel else (run_dir / "artifact_manifest.json" if run_dir else None)
+    # 2. Verify run manifest OR frozen GoldenPack cache
+    manifest_path, manifest_source = _resolve_manifest_path(repo_root, run_dir, contract)
     has_gpu_manifest = False
-    if manifest_path and manifest_path.exists():
-        m_ok, m_errs, m_entries = _verify_manifest(repo_root, manifest_path)
-        checks.append({"name": "artifact_manifest_sha256", "ok": m_ok, "entries": m_entries})
+    if manifest_path is not None:
+        m_ok, m_errs, m_entries, manifest_obj = _verify_manifest(repo_root, manifest_path)
+        checks.append(
+            {
+                "name": "artifact_manifest_sha256",
+                "ok": m_ok,
+                "source": manifest_source,
+                "path": str(manifest_path),
+                "entries": m_entries,
+            }
+        )
         artifacts_out.extend(m_entries)
         errors.extend(m_errs)
         has_gpu_manifest = m_ok
+        if manifest_obj:
+            md_errs, md_warns, md_info = _check_multi_dim_policy(manifest_obj, contract)
+            checks.append({"name": "golden_oracle_multi_dim", "ok": not md_errs, **md_info})
+            errors.extend(md_errs)
+            warnings.extend(md_warns)
     else:
-        checks.append({"name": "artifact_manifest_sha256", "ok": not need_gpu, "note": "manifest not present"})
+        checks.append({"name": "artifact_manifest_sha256", "ok": not need_gpu, "source": "none", "note": "manifest and GoldenPack cache not present"})
 
     # 3. Check optional parity report backend-separation guard
     parity_report = run_dir / "parity_report.json" if run_dir else None
@@ -140,7 +207,7 @@ def run(
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"Malformed parity_report.json: {exc}")
 
-    # 4. Forbidden SoC guard (310P never allowed for training/parity certification)
+    # 4. Forbidden SoC guard (310P never allowed)
     if node.has_npu and not node.npu_allowed:
         errors.append(f"Forbidden NPU SoC detected: {node.npu_soc} ({node.npu_family})")
         return make_receipt(
@@ -199,9 +266,9 @@ def run(
             }
             npu_evidence_path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    # 6. Honest hardware deferral (never fake PASS without GPU oracle / NPU execution)
+    # 6. Honest hardware deferral
     if need_gpu and not has_gpu_manifest and not node.can_run_gpu_oracle():
-        warnings.append("GPU golden oracle manifest missing and no GPU/AutoDL MCP on this node; deferring to GPU oracle relay.")
+        warnings.append("GPU golden oracle / GoldenPack cache missing and no GPU/AutoDL MCP on this node; deferring to GPU oracle relay.")
         return make_receipt(
             gate_id="g4",
             status="DEFERRED_NEED_GPU",
@@ -230,7 +297,7 @@ def run(
         )
 
     if need_gpu and not has_gpu_manifest and node.can_run_gpu_oracle():
-        warnings.append("GPU oracle available on this node but artifact_manifest.json not generated yet.")
+        warnings.append("GPU oracle available on this node; generate minimal 6D GoldenPack (NO full training).")
         return make_receipt(
             gate_id="g4",
             status="DEFERRED_NEED_GPU",

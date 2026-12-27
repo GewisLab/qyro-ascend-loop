@@ -53,8 +53,9 @@ qloop relay --repo . --run-id <RUN_ID>
 3. 由 `npu-executor` 按 `invasiveness_tier` 实现，禁止越级写入。
 4. `qloop transition --to BUILD_COMPAT_CHECK` 并运行 `qloop gate --gate g2 --gate g3`。失败则 `qloop rollback --failure-class IMPL_OR_BUILD_DEFECT`（或 `CONTRACT_CONFLICT`）。
 
-### Phase 3：双端真机对账与单模型红队证伪
-1. 运行 `qloop gate --gate g4 --gate g5`：
+### Phase 3：极简 GPU 黄金包 + 双端真机对账与单模型红队证伪
+1. 先查阅 `playbooks/minimal-gpu-golden-oracle.md`：**严禁为了对齐精度在 GPU 跑全量长训练**。先查 `golden_packs/<embodiment>/<upstream_sha>/manifest.json`（命中即免去 `WAITING_GPU_ORACLE`）；若缺失，仅采一次覆盖 **6 个正交维度（`D1`~`D6`）且 `>=3` 条动作/激励** 的冻结黄金包（Git LFS）。
+2. 运行 `qloop gate --gate g4 --gate g5`（硬件就绪时 `G4` 自动执行 `contract.parity_commands`）：
    - 若返回 `DEFERRED_NEED_GPU`：`qloop transition --to WAITING_GPU_ORACLE`，运行 `qloop relay`，推送 AtomGit PR，交由 Mac Mini Antigravity + AutoDL MCP 或 GPU 协作者接力。
    - 若返回 `DEFERRED_NEED_NPU`：`qloop transition --to WAITING_NPU_VERIFY`，运行 `qloop relay`，推送 AtomGit PR，交由云端 910B Claude Code 接力。
 2. 硬件验证通过后 `qloop transition --to REDTEAM_ADVERSARIAL`。
@@ -68,9 +69,14 @@ qloop relay --repo . --run-id <RUN_ID>
 3. 独立启动 `delivery-judge` Subagent（仅看签名回执、信任等级、红队退出码与 `Non-Claims`）。
 4. 裁决：`DELIVERED_FULL` / `DELIVERED_DOWNSTREAM` / `BLOCKED`。
 
-### Phase 5：发布与上游 PR（严格遵守双平台协议）
+### Phase 5：发布、分阶段汇报与上游 PR（严格遵守双平台协议）
 1. 读取 `playbooks/upstream-pr-protocol.md`。
 2. 仅 Maintainer 控制面执行：合入 AtomGit `main` → 触发 GitHub Actions `mirror.yml` → 若含 Tier-1 中立包，经临时 fork 逐字节 SHA256 对齐草拟官方 `QyroTech/*` PR，**必须人工确认后发出**。
+3. **每轮 Loop 结束必须执行分阶段汇报**（向用户总结本轮完成了什么、遗留什么、并给出下一轮 Loop 方案）：
+   ```bash
+   qloop stage-report --repo . --run-id <RUN_ID>
+   ```
+   若本机仓库改名或需同步给云端 910B 节点，运行 `qloop sync-notice --output docs/NPU_SYNC_NOTICE.md`。
 
 ## 三、类型化回退表
 

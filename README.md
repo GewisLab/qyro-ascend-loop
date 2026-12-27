@@ -84,8 +84,10 @@ qloop init \
 qloop gate --repo /path/to/q1-task-bench --run-id <RUN_ID> --all
 qloop relay --repo /path/to/q1-task-bench --run-id <RUN_ID>
 
-# 5. 安装 Claude Code Skill（云端 910B / Mac Mini 均可）
-python3 adapters/claude-code/install_claude_code.py --target ~/.claude
+# 5. 分阶段汇报 / 生成云端 910B 同步通知 / 安装 Claude Code Skill + Hooks
+qloop stage-report --repo /path/to/qyro-ascend --run-id <RUN_ID>
+qloop sync-notice --output docs/NPU_SYNC_NOTICE.md
+python3 adapters/claude-code/install_claude_code.py --target ~/.claude --project /path/to/qyro-ascend
 ```
 
 ## 目录结构
